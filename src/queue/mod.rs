@@ -823,4 +823,23 @@ mod tests {
         assert_eq!(&*item, &[]);
         item.commit().unwrap();
     }
+
+    #[test]
+    fn test_recv_batch_save_every_nth() {
+        futures::executor::block_on(async move {
+            let base = "data/recv-batch-save-every-nth";
+            let mut sender = Sender::open(base).unwrap();
+            let mut receiver = ReceiverBuilder::default()
+                .save_every_nth(Some(2))
+                .open(base)
+                .unwrap();
+
+            sender.send_batch([b"0", b"1", b"2"]).await.unwrap();
+            let batch = receiver.recv_batch(3).await.unwrap();
+            assert_eq!(&*batch, &[b"0", b"1", b"2"]);
+            batch.commit().unwrap();
+            let x = read(base.to_owned() + "/recv-metadata").unwrap();
+            assert_eq!(x[15], 15);
+        });
+    }
 }

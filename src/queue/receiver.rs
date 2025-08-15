@@ -167,7 +167,7 @@ pub struct Receiver {
     /// Save the queue every interval of time. This will be enforced
     /// _synchronously_; no timers involved.
     save_every: Option<Duration>,
-    /// Number of operations done in this `Receiver`
+    /// Number of operations done in this `Receiver` since the last save.
     n_reads: usize,
     /// Last time the queue was saved:
     last_saved_at: Instant,
@@ -400,17 +400,20 @@ impl Receiver {
     /// implemented this way because no errors are allowed to propagate on drop
     /// and panicking will abort the program if drop is called during a panic.
     pub fn save(&mut self) -> io::Result<()> {
+        self.n_reads = 0;
+        self.last_saved_at = Instant::now();
         self.persistence.save(&self.initial_state) // this avoids saving an in-flight
     }
 
     fn maybe_save(&mut self) -> io::Result<()> {
         if let Some(save_every_nth) = self.save_every_nth {
-            if self.n_reads % save_every_nth == 0 {
-                self.save()?;
+            if self.n_reads >= save_every_nth {
+                return self.save();
             }
-        } else if let Some(save_every) = self.save_every {
+        }
+        if let Some(save_every) = self.save_every {
             if self.last_saved_at.elapsed() >= save_every {
-                self.save()?;
+                return self.save();
             }
         }
 
